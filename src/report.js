@@ -55,6 +55,23 @@ export function renderMarkdown(result, meta = {}) {
       '',
       'This replay uses known labels and available rankings up to depth 1000. It does not change the checks.'
     );
+    if (plan.milestones.length > 1) {
+      lines.push(
+        '',
+        '| Candidate K | Recovered | Still lost | Extra documents | Short lists |',
+        '|---:|---:|---:|---:|---:|'
+      );
+      const steps =
+        plan.milestones.length > 12
+          ? [...plan.milestones.slice(0, 11), plan.milestones.at(-1)]
+          : plan.milestones;
+      for (const step of steps)
+        lines.push(
+          `| ${step.target} | ${step.recovered} | ${step.remaining} | ${step.extraDocuments} | ${step.shortLists} |`
+        );
+      if (steps.length < plan.milestones.length)
+        lines.push('', 'Intermediate depths omitted. See recovery.milestones in report.json.');
+    }
   }
   lines.push('', '### Checks', '');
   for (const c of checks) {

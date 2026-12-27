@@ -1,5 +1,5 @@
 import { toReport } from '../src/serialize.js';
-import { recovery } from '../src/recovery.js';
+import { recoveryCurve } from '../src/recovery.js';
 import { maskRows, parseJSONL, parseRuns } from '../src/inputs.js';
 import { evaluate, metrics, sweep, explain } from '../src/evaluate.js';
 
@@ -61,7 +61,16 @@ let view = 'compare',
 let visible = [],
   pinned = null,
   importMode = 'jsonl';
-const current = () => visible.find((x) => x.row.id === chosen);
+let selectedIndex = -1,
+  sortedSource,
+  ordered = [],
+  sortOrder,
+  tabs = '';
+let replayIndex = null,
+  replayDepth,
+  budget = '',
+  remainingIds = new Set();
+const current = () => visible[selectedIndex];
 const metricName = (key = options.metric) => (key === 'hit' ? t('Hit rate', '命中率') : metrics[key]);
 const fullMetric = (key = options.metric) => metricName(key) + '@' + options.k;
 const titleOf = (row, id) => h(Object.hasOwn(row.titles ?? {}, id) ? row.titles[id] : id);
@@ -73,6 +82,7 @@ const filterTypes = {
   worse: isWorse,
   better: isBetter,
   lost: isLost,
+  remaining: (x) => remainingIds.has(x.row.id),
   missing: (x) => x.missing,
 };
 const statusCounts = () => result.checks.filter((c) => !c.passed).length;
@@ -157,37 +167,65 @@ function cards() {
 }
 
 function updateList(keep) {
+  if (filter === 'remaining') {
+    remainingIds = new Set(
+      replayIndex
+        .at(replayDepth)
+        .cases.filter((c) => c.firstRank === null || c.firstRank > replayDepth)
+        .map((c) => c.id)
+    );
+  } else remainingIds.clear();
+  // Changing the selection never requires a sort. Filtering an ordered list also
+  // preserves the original input order for ties, in either sort direction.
+  if (sortedSource !== result.items || order !== sortOrder) {
+    sortedSource = result.items;
+    sortOrder = order;
+    const direction = order === 'asc' ? 1 : -1;
+    ordered = sortedSource
+      .slice()
+      .sort((a, b) => (a.delta[options.metric] - b.delta[options.metric]) * direction);
+  }
   const needle = search.trim().toLowerCase();
-  const subset = result.items.filter(
-    ({ row }) =>
-      (!slice || row.slice === slice) &&
-      (!needle || [row.id, row.query, row.slice].some((v) => v.toLowerCase().includes(needle)))
-  );
+  const subset =
+    !slice && !needle
+      ? ordered
+      : ordered.filter(
+          ({ row }) =>
+            (!slice || row.slice === slice) &&
+            (!needle || [row.id, row.query, row.slice].some((v) => v.toLowerCase().includes(needle)))
+        );
   const filters = {
     all: t('All', '全部'),
     worse: t('Regressed', '退步'),
     better: t('Improved', '提升'),
     lost: t('Lost hits', '丢失命中'),
+    remaining: t(`Still lost at K=${replayDepth}`, `K=${replayDepth} 仍未命中`),
     missing: t('Missing', '缺失'),
   };
-  visible = subset
-    .filter(filterTypes[filter])
-    .sort((a, b) => (a.delta[options.metric] - b.delta[options.metric]) * (order === 'asc' ? 1 : -1));
-  if (!keep || !current()) {
+  visible = filter === 'all' ? subset : subset.filter(filterTypes[filter]);
+  selectedIndex = keep ? visible.findIndex((x) => x.row.id === chosen) : -1;
+  if (selectedIndex === -1) {
+    selectedIndex = visible.length ? 0 : -1;
     chosen = visible[0]?.row.id ?? '';
     pinned = null;
   }
-  const idx = visible.findIndex((x) => x.row.id === chosen);
-  page = Math.max(0, Math.floor(idx / pageSize));
-  const chunk = visible.slice(page * pageSize, (page + 1) * pageSize);
-  const tabs = Object.entries(filters)
+  tabs = Object.entries(filters)
+    .filter(([id]) => id !== 'remaining' || filter === 'remaining')
     .filter(([id]) => id !== 'missing' || result.summary.missing)
     .map(
       ([id, name]) =>
         `<button data-filter="${id}" aria-pressed="${id === filter}" class="${id === filter ? 'on' : ''}">${name} <span>${subset.filter(filterTypes[id]).length}</span></button>`
     )
     .join('');
+  renderPage();
+  renderDetail(selectedIndex);
+}
+
+function renderPage() {
+  page = Math.max(0, Math.floor(selectedIndex / pageSize));
+  const chunk = visible.slice(page * pageSize, (page + 1) * pageSize);
   find('#results').innerHTML = `<div class="filters">${tabs}</div>
+    ${filter === 'remaining' ? `<div class="replay-note">${t(`Showing losses still unresolved at candidate K=${replayDepth}. Scores use K=${options.k}.`, `仅查看候选 K=${replayDepth} 仍未挽回的查询。评分仍按 K=${options.k} 计算。`)} <button class="link" data-view="insights">${t('Back to replay', '返回试算')}</button></div>` : ''}
     <div class="table-head">${t('Query', '查询')}<button data-act="sort">Δ ${metricName()} ${icon('sort', 14)}</button></div>
     ${
       chunk
@@ -203,7 +241,6 @@ function updateList(keep) {
     }
     <div class="pager"><span>${visible.length ? page * pageSize + 1 : 0}–${page * pageSize + chunk.length} / ${visible.length}</span>
       ${navButtons('page', page === 0, (page + 1) * pageSize >= visible.length)}</div>`;
-  renderDetail(idx);
 }
 
 function navButtons(type, left, right) {
@@ -372,21 +409,60 @@ function replayStats(plan) {
     <div><b>+${extraDocuments}</b>${t('Extra documents', '额外文档总数')}</div>
     <div><b>+${f(meanExtra, 2)}</b>${t('Per query', '平均每条查询')}</div>
   </div>
-  <small>${t(
-    `${shortLists} lists end before K=${target}. Costs count only supplied documents across all queries. This simulation leaves checks unchanged.`,
-    `${shortLists} 条列表短于 ${target}。开销只统计所有查询已提供的文档，不影响门禁判断。`
-  )}</small>`;
+  <div class="replay-foot"><small>${budget !== '' ? `<b>${t(`Used ${extraDocuments} of ${budget} extra slots. `, `已使用 ${extraDocuments} / ${budget} 个额外文档名额。`)}</b>` : ''}${t(
+    `${shortLists} lists end before K=${target}. Counts use supplied rankings only.`,
+    `${shortLists} 条候选列表短于 K=${target}，开销只计算已提供的文档。`
+  )}</small>
+    ${
+      plan.remaining
+        ? `<button class="link" data-jump="remaining">${t(`Inspect ${plan.remaining} unresolved`, `排查剩余 ${plan.remaining} 条`)} ${icon('arrow', 14)}</button>`
+        : `<span class="pos">${icon('check', 15)} ${t('All lost hits recovered', '已挽回所有丢失的命中')}</span>`
+    }
+  </div>`;
+}
+
+function resetReplay() {
+  replayIndex = null;
+  replayDepth = undefined;
+  budget = '';
+  remainingIds.clear();
+  if (filter === 'remaining') filter = 'all';
+}
+
+function showReplay(plan, keepBudget = false) {
+  replayDepth = plan.target;
+  find('#replay').value = String(replayDepth);
+  if (!keepBudget) {
+    budget = '';
+    find('#budget').value = '';
+  }
+  find('#replay-results').innerHTML = replayStats(plan);
+  const old = find('.steps [aria-pressed=true]');
+  if (old) old.setAttribute('aria-pressed', 'false');
+  const active = find(`[data-depth="${replayDepth}"]`);
+  if (active) active.setAttribute('aria-pressed', 'true');
 }
 
 function replayView() {
-  const plan = recovery(result);
-  if (!plan.lost) return '';
-  return `<section class="panel block full"><div class="replay-title"><h2>${t('Recovery by candidate depth', '增加候选深度能挽回多少命中')}</h2>
+  if (!result.summary.lost) return '';
+  replayIndex ??= recoveryCurve(result);
+  const plan = replayIndex.at(replayDepth);
+  replayDepth = plan.target;
+  return `<section id="replay-panel" class="panel block full"><div class="replay-title"><h2>${t('Recovery by candidate depth', '增加候选深度能挽回多少命中')}</h2>
     <button class="link" data-jump="lost">${t('View losses', '查看丢失查询')} ${icon('arrow', 15)}</button></div>
     <p>${t(
-      `Keep the baseline at K=${plan.k}. Vary only the candidate depth for the same ${plan.lost} lost hits. The initial setting recovers all observable hits up to K=1000.`,
-      `固定基线 K=${plan.k}，只改变候选检索深度，追踪原来的 ${plan.lost} 条丢失查询。初始深度可挽回已提供的前 1000 名中所有能找回的命中。`
+      `Keep baseline K=${plan.k} fixed. Find the smallest candidate depth that recovers the most lost hits within your total budget. Checks stay unchanged.`,
+      `固定基线 K=${plan.k}，在所有查询的文档总预算内，找出挽回命中最多的最小候选深度。试算不改变门禁结果。`
     )}</p>
+    <form id="budget-form"><label for="budget">${t('Extra documents across all queries', '全部查询可额外取回的文档总数')}</label>
+    <input id="budget" name="budget" type="number" inputmode="numeric" min="0" max="9007199254740991" step="1" value="${budget}" placeholder="${t('e.g. ', '例如 ')}${plan.milestones[1]?.extraDocuments ?? 0}" required>
+    <button type="submit" class="btn dark">${t('Find best K', '计算最佳 K')}</button><span role="alert" class="error"></span></form>
+    <div class="steps" aria-label="${t('Depths that recover additional hits', '能挽回更多命中的深度')}">${plan.milestones
+      .map(
+        (step) =>
+          `<button data-depth="${step.target}" aria-pressed="${step.target === plan.target}"><b>K = ${step.target}</b> <span>${step.recovered}/${plan.lost} ${t('recovered', '已挽回')}</span> <small>+${step.extraDocuments} ${t('docs', '篇')}</small></button>`
+      )
+      .join('')}</div>
     <div class="slider"><span>${plan.k}</span><input id="replay" type="range" aria-label="${t('Candidate depth', '候选深度')}" min="${plan.k}" max="${plan.maxDepth}" value="${plan.target}" ${plan.k === plan.maxDepth ? 'disabled' : ''}><span>${plan.maxDepth}</span></div>
     <div id="replay-results" aria-live="polite">${replayStats(plan)}</div>
   </section>`;
@@ -527,6 +603,7 @@ function render(keep = false) {
 
 function refresh(next, keep = true) {
   const updated = evaluate(rows, next);
+  if (next.k !== options.k) resetReplay();
   result = updated;
   options = updated.options;
   pinned = null;
@@ -623,6 +700,7 @@ async function readImport(form) {
     samples: input.length > 100000 ? 0 : 1000,
   });
   if (!dialog.open || !form.isConnected) return;
+  resetReplay();
   rows = input;
   options = next.options;
   result = next;
@@ -742,9 +820,18 @@ function jump(nextFilter = 'all', nextSlice = '') {
 }
 function selectItem(i) {
   if (!visible[i]) return;
+  const oldIndex = selectedIndex;
+  selectedIndex = i;
   chosen = visible[i].row.id;
   pinned = null;
-  updateList(true);
+  if (Math.floor(i / pageSize) !== page) renderPage();
+  else
+    for (const idx of [oldIndex, i]) {
+      const node = find(`[data-index="${idx}"]`);
+      node.classList.toggle('chosen', idx === i);
+      node.setAttribute('aria-pressed', String(idx === i));
+    }
+  renderDetail(i);
 }
 function setDepth(k) {
   if (view === 'compare' && filter !== 'all') filter = 'all';
@@ -755,7 +842,10 @@ document.addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.target;
   try {
-    if (form.id === 'gates') {
+    if (form.id === 'budget-form') {
+      budget = String(Number(find('#budget').value));
+      showReplay(replayIndex.withinBudget(Number(budget)), true);
+    } else if (form.id === 'gates') {
       const next = { ...options };
       for (const [key, value] of new FormData(form)) {
         if (!value) delete next[key];
@@ -793,8 +883,7 @@ document.addEventListener('change', (event) => {
   }
 });
 document.addEventListener('input', (event) => {
-  if (event.target.id === 'replay')
-    find('#replay-results').innerHTML = replayStats(recovery(result, Number(event.target.value)));
+  if (event.target.id === 'replay') showReplay(replayIndex.at(Number(event.target.value)));
   if (event.target.id === 'search') {
     search = event.target.value;
     updateList(false);
@@ -808,7 +897,9 @@ document.addEventListener('click', (event) => {
   if (d.view) {
     view = d.view;
     render(true);
+    if (btn.closest('.replay-note')) find('#replay-panel')?.scrollIntoView({ block: 'center' });
   }
+  if (d.depth) showReplay(replayIndex.at(Number(d.depth)));
   if (d.metric) refresh({ ...options, metric: d.metric }, false);
   if (d.filter) {
     filter = d.filter;
@@ -844,7 +935,7 @@ document.addEventListener('click', (event) => {
       break;
     case 'item-prev':
     case 'item-next':
-      selectItem(visible.indexOf(current()) + (d.act === 'item-prev' ? -1 : 1));
+      selectItem(selectedIndex + (d.act === 'item-prev' ? -1 : 1));
       break;
     case 'page-prev':
     case 'page-next':
@@ -893,7 +984,7 @@ document.addEventListener('keydown', (event) => {
   const dir = { ArrowDown: 1, ArrowUp: -1, j: 1, k: -1 }[event.key];
   if (dir) {
     event.preventDefault();
-    selectItem(visible.indexOf(current()) + dir);
+    selectItem(selectedIndex + dir);
   }
 });
 render();

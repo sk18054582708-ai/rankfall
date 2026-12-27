@@ -1,6 +1,6 @@
 {
   "name": "rankfall",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Find lost evidence in search and RAG. Local retrieval diffs, rank flows and CI gates.",
   "license": "MIT",
   "type": "module",
@@ -33,7 +33,8 @@
     "test": "node --test",
     "demo": "node bin/rankfall.js demo --out dist",
     "build": "node scripts/build-site.js",
-    "bench": "node scripts/bench.js"
+    "bench": "node scripts/bench.js",
+    "bench:browser": "node scripts/bench-browser.js"
   },
   "keywords": [
     "rag",

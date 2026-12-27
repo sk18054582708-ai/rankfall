@@ -31,6 +31,8 @@ Changes are computed before rounding. The paired 95% bootstrap interval for ΔnD
 
 At K=5, the baseline had 224 hit queries and the candidate had 222. The net change of two conceals five lost hits and three gains. In the candidate replay, K=6 recovers four losses with 300 extra document slots. K=7 recovers all five with 600 extra slots. The baseline remains at five.
 
+In the generated report, open **Insights** and enter a total budget of **300**. **Find best K** selects K=6. Click **Inspect 1 unresolved** to go straight to query 830. The first labeled relevant document moved from #5 to #7, so even a budget of 599 slots leaves it out when the same depth must apply to every query.
+
 | Query length in tokens | Queries | ΔnDCG@5 | Lost hits |
 |---|---:|---:|---:|
 | 1–8 | 67 | +0.0162 | 1 |

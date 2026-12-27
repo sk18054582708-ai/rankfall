@@ -98,17 +98,24 @@ export interface Result {
   passed: boolean;
   items: Item[];
 }
-export interface Recovery {
-  k: number;
+export interface RecoveryPoint {
   target: number;
-  maxDepth: number;
-  lost: number;
   recovered: number;
   remaining: number;
   extraDocuments: number;
   meanExtra: number;
   shortLists: number;
+}
+export interface Recovery extends RecoveryPoint {
+  k: number;
+  maxDepth: number;
+  lost: number;
+  milestones: readonly RecoveryPoint[];
   cases: Array<{ id: string; firstRank: number | null }>;
+}
+export interface RecoveryCurve {
+  at(depth?: number): Recovery;
+  withinBudget(extraDocuments: number): Recovery;
 }
 export interface Report extends Omit<Result, 'items'> {
   version: 1;
@@ -129,6 +136,7 @@ export function optionsFor(options?: Options): Settings;
 export function evaluate(rows: readonly Query[], options?: Options): Result;
 export function explain(row: Query, k: number): Evidence[];
 export function recovery(result: Result, depth?: number): Recovery;
+export function recoveryCurve(result: Result): RecoveryCurve;
 export function sweep(rows: readonly Query[], depths?: number[]): Array<Summary & { k: number }>;
 export function renderHTML(result: Result, meta?: Metadata): string;
 export function renderMarkdown(result: Result, meta?: Metadata): string;

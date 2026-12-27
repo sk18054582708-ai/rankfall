@@ -18,7 +18,7 @@ All five losses had a relevant result at rank 6 or 7. Reading two more documents
 
 1. [Launch Rankfall](https://sk18054582708-ai.github.io/rankfall/) in your browser. For offline use, download the repository and open [`docs/index.html`](docs/index.html) locally.
 2. Select **Lost hits**. Follow the red line for query Q-001. The relevant guide moved from #1 to #6.
-3. Open **Insights** and move the candidate depth slider from 5 to 7. It keeps the baseline fixed and counts the extra documents across all queries.
+3. Open **Insights**, enter **60** extra documents and click **Find best K**. With the baseline fixed at 5, candidate K=6 recovers one of two lost hits. Select **Inspect 1 unresolved** to see which one still fails.
 4. Use **Import** to open your rankings. Use **Export** to save a single case, filtered JSONL, scores or a new standalone HTML report. Check **Remove text** to share a case using aliases.
 
 The built-in 60-query example is synthetic. Its two failed checks are intentional. Use **中文** to switch the interface. Press `/` to search and `J` / `K` to move between queries.
@@ -125,6 +125,8 @@ const run = evaluate([
 console.log(run.passed, recovery(run).target);  // false 2
 console.table(explain(run.items[0].row, 1));
 ```
+
+For a fixed total document budget, use `recoveryCurve(run).withinBudget(300)`. It selects the smallest candidate depth that recovers the most original lost hits. Import `recoveryCurve` from `./src/index.js`. The JSON report includes `recovery.milestones` with costs at every depth where another query recovers. [How the budget is calculated](docs/methods.md#candidate-depth-budgets)
 
 [Type declarations](src/index.d.ts) cover adapters, evaluation, reporting and replay. Use `npm pack` to build a portable local package.
 

@@ -58,6 +58,23 @@ sum over queries q of min(D, candidate_length[q]) - min(K, candidate_length[q])
 
 Short candidate lists can hide recoverable results and underestimate costs. This calculation measures retrieved slots, including repeated documents across queries. It does not estimate wall time, token counts, reranking quality or final answer accuracy.
 
+## Candidate depth budgets
+
+In **Insights**, enter the maximum number of extra document slots you can read across the entire batch. The app picks one candidate depth for all queries. It maximizes the number of original lost hits recovered, breaking ties in favor of the smallest depth. Selecting **Inspect unresolved** opens just the outstanding queries with the original scores and cutoffs.
+
+```js
+import { evaluate, recoveryCurve } from './src/index.js';
+
+const curve = recoveryCurve(evaluate(rows, { k: 5 }));
+const chosen = curve.withinBudget(300);
+console.table(chosen.milestones);
+console.log(chosen.target, chosen.extraDocuments, chosen.remaining);
+```
+
+The index counts candidate list lengths and the first positive rank of each lost query. Moving from depth D−1 to D adds one document for each ranking of length at least D. Cumulative counts give constant-time lookups via `curve.at(D)`. A binary search over the depths that add recoveries answers a budget query. Construction scans each list length once and searches the lost rankings for their first hit, then computes at most 1,000 depth points. Rebuild the index when the inputs or K change.
+
+In the [SciFact experiment](scifact.md), budgets of 300 and 599 both select K=6 and recover four losses. A budget of 600 selects K=7 and recovers all five. Truncated lists can understate the extra retrieval required in production. Validate any proposed setting against a held-out sample and your actual serving constraints.
+
 ## Operating envelope
 
 The core loads rankings into memory. Keep only the depth needed for the largest planned cutoff and replay experiment. K ranges from 1 to 1,000. The flow graph draws up to 100 positions. Numeric evidence and scores use the requested cutoff. A CLI job exceeding 100 million bootstrap draws must reduce `--samples` or set it to 0. Browser imports above 100,000 queries disable bootstrapping. Very large exports can exceed browser or Node memory limits.
@@ -82,3 +99,14 @@ This feature preserves rank paths, counts, relevance grades, group membership, o
 | Serialize standalone HTML with sampling disabled | 4.6 ms |
 
 These are local in-memory measurements, with separate stages rather than end-to-end latency. They exclude retrieval, startup, disk writes and rendering in a browser. Repeated shapes and short IDs favor this fixture. Benchmark your own ranking lengths and hardware before setting a CI time budget.
+
+### Browser interaction benchmark
+
+On the same Windows machine, headless Chrome 159 processed 50,000 synthetic queries at K=5, with ten results on each side. With the optional Playwright browser setup from the [README](../README.md), run `node scripts/bench-browser.js 50000`. A second argument can point to an earlier trusted copy of `docs/index.html`.
+
+| Interaction | [Previous app](https://github.com/sk18054582708-ai/rankfall/commit/79d0deeddd6e8a118b458d3a89efe6a65fb9fef6) | 1.1.0 |
+|---|---:|---:|
+| Select next query | 9.70 ms | 0.83 ms |
+| Move candidate depth slider | 0.54 ms | 0.15 ms |
+
+Numbers are medians of seven batches of ten interactions after two warm-up batches, divided by ten. They include synchronous event handling and forced layout. They exclude page load, painting, network access and retrieval. The query table now reuses its existing sort order and only rebuilds rows on page transitions or list changes. Slider moves reuse the depth index.
