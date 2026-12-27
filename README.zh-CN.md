@@ -4,13 +4,13 @@
 
 Rankfall 可以对比两套 RAG 或搜索系统的排名，找出丢失的相关文档，按查询分组检查退步，并把失败样本导出给下一轮实验。浏览器版是一个离线 HTML 文件，命令行和 GitHub Action 共用同一套评分逻辑。
 
-[English](README.md) · [离线应用](docs/index.html) · [SciFact 实验](docs/scifact.md) · [算法与限制](docs/methods.md)
+**[在线体验](https://sk18054582708-ai.github.io/rankfall/)** · [English](README.md) · [离线应用](docs/index.html) · [SciFact 实验](docs/scifact.md) · [算法与限制](docs/methods.md)
 
 ![Rankfall 的排名图展示了一篇密钥轮换指南如何从第 1 名掉到第 6 名](docs/preview-zh.png)
 
 ## 一分钟试用
 
-下载仓库并解压，双击 `docs/index.html`。在 GitHub 文件页直接点击 HTML 会看到源码。打开本地文件后，点击右上角 **中文**。
+打开 [在线演示](https://sk18054582708-ai.github.io/rankfall/)，点击右上角 **中文** 即可试用。也可以下载仓库并解压，双击 `docs/index.html` 离线使用。
 
 1. 点击 **丢失命中**。示例 Q-001 的相关指南从第 1 名掉到了第 6 名，在前 5 名中消失了。
 2. 打开 **分析**，把候选深度从 5 拉到 7，查看能挽回多少条查询，以及在全部查询上需要额外取回多少篇文档。

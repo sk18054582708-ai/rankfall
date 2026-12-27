@@ -4,7 +4,7 @@
 
 Compare two search or RAG retrievers, follow relevant documents through the rankings, and turn a lost hit into a reproducible test case. The interactive report is one offline HTML file. No hosted service, API keys or runtime packages.
 
-[简体中文](README.zh-CN.md) · [Offline app](docs/index.html) · [SciFact experiment](docs/scifact.md) · [Methods](docs/methods.md) · [GitHub Action](action.yml)
+**[Try the live demo](https://sk18054582708-ai.github.io/rankfall/)** · [简体中文](README.zh-CN.md) · [Offline app](docs/index.html) · [SciFact experiment](docs/scifact.md) · [Methods](docs/methods.md) · [GitHub Action](action.yml)
 
 ![Rankfall shows an API key guide falling from rank 1 to rank 6, just outside the top five.](docs/preview.png)
 
@@ -16,7 +16,7 @@ All five losses had a relevant result at rank 6 or 7. Reading two more documents
 
 ## Try it in a minute
 
-1. Download the repository and open [`docs/index.html`](docs/index.html) in a browser. GitHub's file view displays HTML source. Use the downloaded file to run it.
+1. [Launch Rankfall](https://sk18054582708-ai.github.io/rankfall/) in your browser. For offline use, download the repository and open [`docs/index.html`](docs/index.html) locally.
 2. Select **Lost hits**. Follow the red line for query Q-001. The relevant guide moved from #1 to #6.
 3. Open **Insights** and move the candidate depth slider from 5 to 7. It keeps the baseline fixed and counts the extra documents across all queries.
 4. Use **Import** to open your rankings. Use **Export** to save a single case, filtered JSONL, scores or a new standalone HTML report. Check **Remove text** to share a case using aliases.
