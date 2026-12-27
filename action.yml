@@ -1,0 +1,43 @@
+name: Rankfall retrieval checks
+description: Compare ranked search results, report lost hits and enforce query-level release gates.
+branding:
+  icon: bar-chart-2
+  color: blue
+inputs:
+  pairs:
+    description: Path to the paired JSONL file in the workspace.
+    required: true
+  k:
+    description: Retrieval depth.
+    default: '5'
+  metric:
+    description: 'Primary metric (ndcg, recall, mrr or hit).'
+    default: ndcg
+  max_missing:
+    description: Maximum queries with a missing ranking.
+    default: '0'
+  max_lost:
+    description: Maximum lost hits. Empty disables this gate.
+    default: ''
+  min_delta:
+    description: Minimum acceptable mean candidate minus baseline score.
+    default: ''
+  min_slice_delta:
+    description: Minimum acceptable change for every eligible slice.
+    default: ''
+  min_slice_size:
+    description: Minimum query count per checked slice. Requires min_slice_delta.
+    default: ''
+  out:
+    description: Report output directory.
+    default: reports
+outputs:
+  passed:
+    description: Whether every gate passed.
+  delta:
+    description: Difference in the primary score.
+  lost:
+    description: Number of lost hits.
+runs:
+  using: node24
+  main: bin/action.js

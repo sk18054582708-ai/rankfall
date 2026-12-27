@@ -1,0 +1,50 @@
+{
+  "name": "rankfall",
+  "version": "1.0.0",
+  "description": "Find lost evidence in search and RAG. Local retrieval diffs, rank flows and CI gates.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "rankfall": "bin/rankfall.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "examples",
+    "README.zh-CN.md",
+    "CONTRIBUTING.md",
+    ".github/workflows/ci.yml",
+    "docs",
+    "scripts",
+    "action.yml",
+    "test"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "demo": "node bin/rankfall.js demo --out dist",
+    "build": "node scripts/build-site.js",
+    "bench": "node scripts/bench.js"
+  },
+  "keywords": [
+    "rag",
+    "search",
+    "retrieval",
+    "ranking",
+    "ir",
+    "evaluation",
+    "ndcg",
+    "trec",
+    "beir",
+    "regression-testing"
+  ]
+}

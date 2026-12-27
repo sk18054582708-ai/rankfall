@@ -1,0 +1,43 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm test
+      - run: node scripts/build-site.js --check
+      - run: npm pack --dry-run
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./
+        id: review
+        with:
+          pairs: examples/demo.jsonl
+          k: 5
+          max_lost: 2
+          min_delta: 0
+      - name: Validate action outputs
+        env:
+          LOST: ${{ steps.review.outputs.lost }}
+          PASSED: ${{ steps.review.outputs.passed }}
+        run: test "$LOST" = 2 && test "$PASSED" = true
